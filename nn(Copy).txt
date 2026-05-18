@@ -1,5 +1,5 @@
 -- =================================================================
--- PIXEL PAINTER PRO - COMPACT WRITER V3.5 (SUPORTE COMPLETO A ACENTOS E PONTUAÇÃO)
+-- PIXEL PAINTER PRO - COMPACT WRITER V3.5 (VERSÃO MATRIZ 16X16)
 -- =================================================================
 
 local Players = game:GetService("Players")
@@ -10,8 +10,8 @@ local playerGui = player:WaitForChild("PlayerGui")
 local COLOR_TEXT = "FFFFFF"       -- Cor da Letra (Branco)
 local COLOR_BACKGROUND = "000000" -- Cor do Fundo (Preto)
 
-local GRID_SIZE = 32
-local TOTAL_PIXELS = 1024
+local GRID_SIZE = 16
+local TOTAL_PIXELS = 256
 local isPainting = false
 
 local remote = game.ReplicatedStorage:FindFirstChild("UpdateBoard") or game.Workspace:FindFirstChild("UpdateBoard", true)
@@ -58,7 +58,6 @@ local FONT = {
     ["8"] = {"111", "101", "111", "101", "111"},
     ["9"] = {"111", "101", "111", "001", "111"},
     
-    -- ⬇ NOVAS MATRIZES: ACENTUADOS ADAPTADOS PARA 5px DE ALTURA ⬇
     ["Á"] = {"001", "010", "101", "111", "101"},
     ["À"] = {"100", "010", "101", "111", "101"},
     ["Ã"] = {"101", "010", "101", "111", "101"},
@@ -72,18 +71,17 @@ local FONT = {
     ["Ú"] = {"001", "101", "101", "101", "111"},
     ["Ç"] = {"111", "100", "100", "111", "010"},
 
-    -- ⬇ PONTUAÇÕES E SÍMBOLOS ESPECIAIS ⬇
     [" "] = {"000", "000", "000", "000", "000"},
     ["_"] = {"000", "000", "000", "000", "111"},
     ["?"] = {"111", "001", "010", "000", "010"},
     ["!"] = {"010", "010", "010", "000", "010"},
     ["-"] = {"000", "000", "111", "000", "000"},
     ["+"] = {"000", "010", "111", "010", "000"},
-    ["."] = {"0", "0", "0", "0", "1"},             -- Dinâmico: 1 pixel de largura
-    [","] = {"0", "0", "0", "1", "1"},             -- Dinâmico: 1 pixel de largura
-    [":"] = {"0", "1", "0", "1", "0"},             -- Dinâmico: 1 pixel de largura
-    [";"] = {"0", "1", "0", "1", "1"},             -- Dinâmico: 1 pixel de largura
-    ["("] = {"01", "10", "10", "10", "01"},        -- Dinâmico: 2 pixels de largura
+    ["."] = {"0", "0", "0", "0", "1"},             
+    [","] = {"0", "0", "0", "1", "1"},             
+    [":"] = {"0", "1", "0", "1", "0"},             
+    [";"] = {"0", "1", "0", "1", "1"},             
+    ["("] = {"01", "10", "10", "10", "01"},        
     [")"] = {"10", "01", "01", "01", "10"},
     ["["] = {"11", "10", "10", "10", "11"},
     ["]"] = {"11", "01", "01", "01", "11"},
@@ -101,7 +99,6 @@ local FONT = {
     [">"] = {"100", "010", "001", "010", "100"}
 }
 
--- Mapeamento para transformar minúsculas com acento em Maiúsculas com acento
 local function normalizeText(txt)
     local lowerToUpper = {
         ["á"]="Á", ["à"]="À", ["ã"]="Ã", ["â"]="Â",
@@ -111,8 +108,7 @@ local function normalizeText(txt)
         ["ú"]="Ú", ["ù"]="Ù", ["û"]="Ú",
         ["ç"]="Ç"
     }
-    
-    txt = string.upper(txt) -- Trata letras padrão A-Z comuns
+    txt = string.upper(txt)
     for lower, upper in pairs(lowerToUpper) do
         txt = string.gsub(txt, lower, upper)
     end
@@ -146,7 +142,6 @@ local function hexToColor3(hex)
     return Color3.fromRGB(r, g, b)
 end
 
--- Interpretador corrigido para varredura UTF-8 (não quebra caracteres especiais)
 local function generateTextCanvas(text)
     local canvas = {}
     for i = 1, TOTAL_PIXELS do
@@ -156,44 +151,24 @@ local function generateTextCanvas(text)
     text = normalizeText(text)
     
     local startX = 1  
-    local startY = 2  
+    local startY = 1  -- Ajustado para 1 para caber mais linhas no espaço reduzido
 
-    -- CORREÇÃO CRÍTICA: Varredura via biblioteca UTF-8 nativa do Roblox
-    for _, codePoint in ipairs({utf8.codes(text)()}) do
-        for _, cp in ipairs(utf8.codes(text)) do -- Garante loop limpo por caractere real
-            -- Ignoramos a iteração padrão e usamos o iterador correto do Luau:
-        end
-    end
-
-    -- Loop limpo usando a biblioteca UTF-8 para extrair os caracteres perfeitamente
-    for _, codePoint in ipairs(table.pack(utf8.codes(text))) do end -- apenas preparação do motor
-    
-    for _, bytePos in ipairs({utf8.offset(text, 1)}) do end
-
-    -- Loop oficial caractere por caractere multibyte:
-    for _, codePoint in ipairs(utf8.graphemes and {utf8.codes(text)} or {}) do end 
-
-    -- Versão mais robusta e direta para ler letras acentuadas sem bugar:
-    for _, c in ipairs(table.pack(utf8.codes(text))) do
-        -- Bloco de extração limpa
-    end
-
-    -- Execução real da renderização por caractere seguro:
+    -- Loop UTF-8 limpo e nativo do Roblox
     for _, code in utf8.codes(text) do
         local char = utf8.char(code)
         local charData = FONT[char] or FONT["?"]
         local charWidth = string.len(charData[1]) 
 
-        -- Se a letra atual estourar a borda direita (32), pula linha
+        -- Quebra de linha dinâmica para o limite de 16 colunas
         if startX + charWidth - 1 > GRID_SIZE then
             startX = 1
             startY = startY + 6 
         end
 
-        -- Se passar do limite do quadro para baixo, encerra
-        if startY + 5 > GRID_SIZE then break end
+        -- Se estourar a altura limite do quadro de 16x16, interrompe
+        if startY + 4 > GRID_SIZE then break end
 
-        -- Desenha a matriz baseado na largura real do caractere
+        -- Renderiza os pixels do caractere atual
         for row = 1, 5 do
             local rowStr = charData[row]
             for col = 1, charWidth do
@@ -210,7 +185,7 @@ local function generateTextCanvas(text)
             end
         end
 
-        startX = startX + charWidth + 1 -- Avança largura + 1 pixel de espaçamento
+        startX = startX + charWidth + 1 
     end
 
     return canvas
@@ -225,7 +200,7 @@ local function writeTextToBoard(canvasData, setStatus)
     
     local board = getMyBoard()
     if not board then
-        setStatus("❌ Quadro não encontrado!")
+        setStatus("❌ Quadro 16x16 não encontrado!")
         isPainting = false
         return
     end
@@ -256,15 +231,16 @@ local function writeTextToBoard(canvasData, setStatus)
         return
     end
 
+    -- Envio otimizado (pacotes menores pois o quadro tem menos pixels ao todo)
     local packet = {}
     for i, data in ipairs(needUpdate) do
         packet[data.id] = data.color
         setStatus("Escrevendo... " .. math.floor((i / totalToPaint) * 100) .. "%")
 
-        if #packet >= 128 or i == totalToPaint then
+        if #packet >= 64 or i == totalToPaint then
             pcall(function() remote:InvokeServer(packet) end)
             packet = {}
-            task.wait(0.02)
+            task.wait(0.01)
         end
     end
 
@@ -273,7 +249,7 @@ local function writeTextToBoard(canvasData, setStatus)
 end
 
 -- =================================================================
--- INTERFACE EXCLUSIVA (CANTO ESQUERDO)
+-- INTERFACE EXCLUSIVA
 -- =================================================================
 local function createTextGUI()
     if playerGui:FindFirstChild("PixelTextHUD") then 
@@ -293,7 +269,7 @@ local function createTextGUI()
     mainFrame.Draggable = true
     
     local stroke = Instance.new("UIStroke", mainFrame)
-    stroke.Color = Color3.fromRGB(70, 130, 180)
+    stroke.Color = Color3.fromRGB(147, 112, 219) -- Cor roxa para diferenciar a versão 16x16
     stroke.Thickness = 1.5
     Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 8)
 
@@ -301,9 +277,9 @@ local function createTextGUI()
     title.Size = UDim2.new(1, 0, 0, 25)
     title.Position = UDim2.new(0, 0, 0, 5)
     title.BackgroundTransparency = 1
-    title.Text = "⌨️ ESCRITOR PROPORCIONAL V3.5"
+    title.Text = "⌨️ ESCRITOR PROPORCIONAL 16X16"
     title.TextColor3 = Color3.fromRGB(240, 240, 240)
-    title.TextSize = 12
+    title.TextSize = 11
     title.Font = Enum.Font.GothamBold
 
     local textBox = Instance.new("TextBox", mainFrame)
@@ -311,7 +287,7 @@ local function createTextGUI()
     textBox.Position = UDim2.new(0, 10, 0, 35)
     textBox.BackgroundColor3 = Color3.fromRGB(30, 30, 35)
     textBox.TextColor3 = Color3.fromRGB(255, 255, 255)
-    textBox.PlaceholderText = "Acentuação & Pontuação Total ativa"
+    textBox.PlaceholderText = "Digite o texto aqui..."
     textBox.PlaceholderColor3 = Color3.fromRGB(120, 120, 120)
     textBox.Text = ""
     textBox.TextSize = 13
@@ -324,7 +300,7 @@ local function createTextGUI()
     statusLabel.Size = UDim2.new(1, -20, 0, 20)
     statusLabel.Position = UDim2.new(0, 10, 0, 80)
     statusLabel.BackgroundTransparency = 1
-    statusLabel.Text = "Pronto para receber texto completo."
+    statusLabel.Text = "Pronto para quadros pequenos."
     statusLabel.TextColor3 = Color3.fromRGB(150, 150, 150)
     statusLabel.TextSize = 11
     statusLabel.Font = Enum.Font.GothamSemibold
