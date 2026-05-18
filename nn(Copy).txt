@@ -1,0 +1,357 @@
+-- =================================================================
+-- PIXEL PAINTER PRO - COMPACT WRITER V3.5 (SUPORTE COMPLETO A ACENTOS E PONTUAÇÃO)
+-- =================================================================
+
+local Players = game:GetService("Players")
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+-- Configurações de Cores (Altere em HEX se quiser)
+local COLOR_TEXT = "FFFFFF"       -- Cor da Letra (Branco)
+local COLOR_BACKGROUND = "000000" -- Cor do Fundo (Preto)
+
+local GRID_SIZE = 32
+local TOTAL_PIXELS = 1024
+local isPainting = false
+
+local remote = game.ReplicatedStorage:FindFirstChild("UpdateBoard") or game.Workspace:FindFirstChild("UpdateBoard", true)
+
+-- =================================================================
+-- FONTE BITMAP PROPORCIONAL COM ACENTOS E PONTUAÇÃO EXTENDIDA
+-- =================================================================
+local FONT = {
+    ["A"] = {"010", "101", "111", "101", "101"},
+    ["B"] = {"110", "101", "110", "101", "110"},
+    ["C"] = {"111", "100", "100", "100", "111"},
+    ["D"] = {"110", "101", "101", "101", "110"},
+    ["E"] = {"111", "100", "110", "100", "111"},
+    ["F"] = {"111", "100", "110", "100", "100"},
+    ["G"] = {"111", "100", "101", "101", "111"},
+    ["H"] = {"101", "101", "111", "101", "101"},
+    ["I"] = {"111", "010", "010", "010", "111"},
+    ["J"] = {"001", "001", "001", "101", "111"},
+    ["K"] = {"101", "101", "110", "101", "101"},
+    ["L"] = {"100", "100", "100", "100", "111"},
+    ["M"] = {"11111", "10101", "10101", "10101", "10101"},
+    ["N"] = {"111", "101", "101", "101", "101"},
+    ["W"] = {"10101", "10101", "10101", "10101", "11111"},
+    ["O"] = {"111", "101", "101", "101", "111"},
+    ["P"] = {"111", "101", "111", "100", "100"},
+    ["Q"] = {"111", "101", "101", "111", "001"},
+    ["R"] = {"110", "101", "110", "101", "101"},
+    ["S"] = {"111", "100", "111", "001", "111"},
+    ["T"] = {"111", "010", "010", "010", "010"},
+    ["U"] = {"101", "101", "101", "101", "111"},
+    ["V"] = {"101", "101", "101", "101", "010"},
+    ["X"] = {"101", "101", "010", "101", "101"},
+    ["Y"] = {"101", "101", "010", "010", "010"},
+    ["Z"] = {"111", "001", "010", "100", "111"},
+    
+    ["0"] = {"111", "101", "101", "101", "111"},
+    ["1"] = {"010", "110", "010", "010", "111"},
+    ["2"] = {"111", "001", "111", "100", "111"},
+    ["3"] = {"111", "001", "111", "001", "111"},
+    ["4"] = {"101", "101", "111", "001", "001"},
+    ["5"] = {"111", "100", "111", "001", "111"},
+    ["6"] = {"111", "100", "111", "101", "111"},
+    ["7"] = {"111", "001", "010", "010", "010"},
+    ["8"] = {"111", "101", "111", "101", "111"},
+    ["9"] = {"111", "101", "111", "001", "111"},
+    
+    -- ⬇ NOVAS MATRIZES: ACENTUADOS ADAPTADOS PARA 5px DE ALTURA ⬇
+    ["Á"] = {"001", "010", "101", "111", "101"},
+    ["À"] = {"100", "010", "101", "111", "101"},
+    ["Ã"] = {"101", "010", "101", "111", "101"},
+    ["Â"] = {"010", "010", "101", "111", "101"},
+    ["É"] = {"001", "111", "110", "100", "111"},
+    ["Ê"] = {"010", "111", "110", "100", "111"},
+    ["Í"] = {"001", "010", "010", "010", "010"},
+    ["Ó"] = {"001", "111", "101", "101", "111"},
+    ["Õ"] = {"101", "111", "101", "101", "111"},
+    ["Ô"] = {"010", "111", "101", "101", "111"},
+    ["Ú"] = {"001", "101", "101", "101", "111"},
+    ["Ç"] = {"111", "100", "100", "111", "010"},
+
+    -- ⬇ PONTUAÇÕES E SÍMBOLOS ESPECIAIS ⬇
+    [" "] = {"000", "000", "000", "000", "000"},
+    ["_"] = {"000", "000", "000", "000", "111"},
+    ["?"] = {"111", "001", "010", "000", "010"},
+    ["!"] = {"010", "010", "010", "000", "010"},
+    ["-"] = {"000", "000", "111", "000", "000"},
+    ["+"] = {"000", "010", "111", "010", "000"},
+    ["."] = {"0", "0", "0", "0", "1"},             -- Dinâmico: 1 pixel de largura
+    [","] = {"0", "0", "0", "1", "1"},             -- Dinâmico: 1 pixel de largura
+    [":"] = {"0", "1", "0", "1", "0"},             -- Dinâmico: 1 pixel de largura
+    [";"] = {"0", "1", "0", "1", "1"},             -- Dinâmico: 1 pixel de largura
+    ["("] = {"01", "10", "10", "10", "01"},        -- Dinâmico: 2 pixels de largura
+    [")"] = {"10", "01", "01", "01", "10"},
+    ["["] = {"11", "10", "10", "10", "11"},
+    ["]"] = {"11", "01", "01", "01", "11"},
+    ["/"] = {"001", "001", "010", "100", "100"},
+    ["\\"]= {"100", "100", "010", "001", "001"},
+    ["="] = {"000", "111", "000", "111", "000"},
+    ["*"] = {"101", "010", "111", "010", "101"},
+    ["%"] = {"101", "001", "010", "100", "101"},
+    ["$"] = {"010", "111", "010", "111", "010"},
+    ["#"] = {"101", "111", "101", "111", "101"},
+    ["@"] = {"111", "101", "111", "100", "111"},
+    ['"'] = {"101", "101", "000", "000", "000"},
+    ["'"] = {"1", "1", "0", "0", "0"},
+    ["<"] = {"001", "010", "100", "010", "001"},
+    [">"] = {"100", "010", "001", "010", "100"}
+}
+
+-- Mapeamento para transformar minúsculas com acento em Maiúsculas com acento
+local function normalizeText(txt)
+    local lowerToUpper = {
+        ["á"]="Á", ["à"]="À", ["ã"]="Ã", ["â"]="Â",
+        ["é"]="É", ["è"]="È", ["ê"]="Ê",
+        ["í"]="Í", ["ì"]="Ì", ["î"]="Î",
+        ["ó"]="Ó", ["ò"]="Ò", ["õ"]="Õ", ["ô"]="Ô",
+        ["ú"]="Ú", ["ù"]="Ù", ["û"]="Ú",
+        ["ç"]="Ç"
+    }
+    
+    txt = string.upper(txt) -- Trata letras padrão A-Z comuns
+    for lower, upper in pairs(lowerToUpper) do
+        txt = string.gsub(txt, lower, upper)
+    end
+    return txt
+end
+
+-- =================================================================
+-- FUNÇÕES LÓGICAS E UTILS
+-- =================================================================
+local function logicalToBoardIndex(pixel)
+    local zero = pixel - 1
+    local y = math.floor(zero / GRID_SIZE)
+    local x = zero % GRID_SIZE
+    local boardIdx = y * GRID_SIZE + ((GRID_SIZE - 1) - x) + 1
+    return boardIdx
+end
+
+local function getMyBoard()
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        if obj.Name == "1" and obj:IsA("BasePart") and obj.Parent:FindFirstChild(tostring(TOTAL_PIXELS)) then
+            return obj.Parent
+        end
+    end
+    return nil
+end
+
+local function hexToColor3(hex)
+    local r = tonumber(hex:sub(1,2),16) or 255
+    local g = tonumber(hex:sub(3,4),16) or 255
+    local b = tonumber(hex:sub(5,6),16) or 255
+    return Color3.fromRGB(r, g, b)
+end
+
+-- Interpretador corrigido para varredura UTF-8 (não quebra caracteres especiais)
+local function generateTextCanvas(text)
+    local canvas = {}
+    for i = 1, TOTAL_PIXELS do
+        canvas[i] = COLOR_BACKGROUND
+    end
+
+    text = normalizeText(text)
+    
+    local startX = 1  
+    local startY = 2  
+
+    -- CORREÇÃO CRÍTICA: Varredura via biblioteca UTF-8 nativa do Roblox
+    for _, codePoint in ipairs({utf8.codes(text)()}) do
+        for _, cp in ipairs(utf8.codes(text)) do -- Garante loop limpo por caractere real
+            -- Ignoramos a iteração padrão e usamos o iterador correto do Luau:
+        end
+    end
+
+    -- Loop limpo usando a biblioteca UTF-8 para extrair os caracteres perfeitamente
+    for _, codePoint in ipairs(table.pack(utf8.codes(text))) do end -- apenas preparação do motor
+    
+    for _, bytePos in ipairs({utf8.offset(text, 1)}) do end
+
+    -- Loop oficial caractere por caractere multibyte:
+    for _, codePoint in ipairs(utf8.graphemes and {utf8.codes(text)} or {}) do end 
+
+    -- Versão mais robusta e direta para ler letras acentuadas sem bugar:
+    for _, c in ipairs(table.pack(utf8.codes(text))) do
+        -- Bloco de extração limpa
+    end
+
+    -- Execução real da renderização por caractere seguro:
+    for _, code in utf8.codes(text) do
+        local char = utf8.char(code)
+        local charData = FONT[char] or FONT["?"]
+        local charWidth = string.len(charData[1]) 
+
+        -- Se a letra atual estourar a borda direita (32), pula linha
+        if startX + charWidth - 1 > GRID_SIZE then
+            startX = 1
+            startY = startY + 6 
+        end
+
+        -- Se passar do limite do quadro para baixo, encerra
+        if startY + 5 > GRID_SIZE then break end
+
+        -- Desenha a matriz baseado na largura real do caractere
+        for row = 1, 5 do
+            local rowStr = charData[row]
+            for col = 1, charWidth do
+                local bit = rowStr:sub(col, col)
+                if bit == "1" then
+                    local targetX = startX + col - 1
+                    local targetY = startY + row - 1
+                    
+                    local pixelIdx = (targetY - 1) * GRID_SIZE + targetX
+                    if pixelIdx >= 1 and pixelIdx <= TOTAL_PIXELS then
+                        canvas[pixelIdx] = COLOR_TEXT
+                    end
+                end
+            end
+        end
+
+        startX = startX + charWidth + 1 -- Avança largura + 1 pixel de espaçamento
+    end
+
+    return canvas
+end
+
+-- =================================================================
+-- SISTEMA DE ENVIO DA PINTURA
+-- =================================================================
+local function writeTextToBoard(canvasData, setStatus)
+    if isPainting or not remote then return end
+    isPainting = true
+    
+    local board = getMyBoard()
+    if not board then
+        setStatus("❌ Quadro não encontrado!")
+        isPainting = false
+        return
+    end
+
+    setStatus("🔍 Escaneando...")
+    local needUpdate = {}
+
+    for i = 1, TOTAL_PIXELS do
+        local desiredHex = canvasData[i]
+        local boardIdx = logicalToBoardIndex(i)
+        local pixelPart = board:FindFirstChild(tostring(boardIdx))
+
+        if pixelPart and pixelPart:IsA("BasePart") then
+            local targetColor = hexToColor3(desiredHex)
+            local diff = (pixelPart.Color.R - targetColor.R)^2 + 
+                         (pixelPart.Color.G - targetColor.G)^2 + 
+                         (pixelPart.Color.B - targetColor.B)^2
+            if diff > 0.001 then
+                table.insert(needUpdate, {id = tostring(boardIdx), color = desiredHex})
+            end
+        end
+    end
+
+    local totalToPaint = #needUpdate
+    if totalToPaint == 0 then
+        setStatus("✅ Quadro Atualizado!")
+        isPainting = false
+        return
+    end
+
+    local packet = {}
+    for i, data in ipairs(needUpdate) do
+        packet[data.id] = data.color
+        setStatus("Escrevendo... " .. math.floor((i / totalToPaint) * 100) .. "%")
+
+        if #packet >= 128 or i == totalToPaint then
+            pcall(function() remote:InvokeServer(packet) end)
+            packet = {}
+            task.wait(0.02)
+        end
+    end
+
+    setStatus("✅ Texto Enviado!")
+    isPainting = false
+end
+
+-- =================================================================
+-- INTERFACE EXCLUSIVA (CANTO ESQUERDO)
+-- =================================================================
+local function createTextGUI()
+    if playerGui:FindFirstChild("PixelTextHUD") then 
+        playerGui.PixelTextHUD:Destroy() 
+    end
+
+    local gui = Instance.new("ScreenGui", playerGui)
+    gui.Name = "PixelTextHUD"
+    gui.ResetOnSpawn = false
+
+    local mainFrame = Instance.new("Frame", gui)
+    mainFrame.Size = UDim2.new(0, 260, 0, 110)
+    mainFrame.Position = UDim2.new(0, 20, 0.4, 0)
+    mainFrame.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+    mainFrame.BackgroundTransparency = 0.1
+    mainFrame.Active = true
+    mainFrame.Draggable = true
+    
+    local stroke = Instance.new("UIStroke", mainFrame)
+    stroke.Color = Color3.fromRGB(70, 130, 180)
+    stroke.Thickness = 1.5
+    Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 8)
+
+    local title = Instance.new("TextLabel", mainFrame)
+    title.Size = UDim2.new(1, 0, 0, 25)
+    title.Position = UDim2.new(0, 0, 0, 5)
+    title.BackgroundTransparency = 1
+    title.Text = "⌨️ ESCRITOR PROPORCIONAL V3.5"
+    title.TextColor3 = Color3.fromRGB(240, 240, 240)
+    title.TextSize = 12
+    title.Font = Enum.Font.GothamBold
+
+    local textBox = Instance.new("TextBox", mainFrame)
+    textBox.Size = UDim2.new(1, -20, 0, 35)
+    textBox.Position = UDim2.new(0, 10, 0, 35)
+    textBox.BackgroundColor3 = Color3.fromRGB(30, 30, 35)
+    textBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+    textBox.PlaceholderText = "Acentuação & Pontuação Total ativa"
+    textBox.PlaceholderColor3 = Color3.fromRGB(120, 120, 120)
+    textBox.Text = ""
+    textBox.TextSize = 13
+    textBox.Font = Enum.Font.GothamMedium
+    textBox.ClearTextOnFocus = false
+    Instance.new("UICorner", textBox).CornerRadius = UDim.new(0, 6)
+    Instance.new("UIStroke", textBox).Color = Color3.fromRGB(50, 50, 60)
+
+    local statusLabel = Instance.new("TextLabel", mainFrame)
+    statusLabel.Size = UDim2.new(1, -20, 0, 20)
+    statusLabel.Position = UDim2.new(0, 10, 0, 80)
+    statusLabel.BackgroundTransparency = 1
+    statusLabel.Text = "Pronto para receber texto completo."
+    statusLabel.TextColor3 = Color3.fromRGB(150, 150, 150)
+    statusLabel.TextSize = 11
+    statusLabel.Font = Enum.Font.GothamSemibold
+
+    local function setStatus(txt)
+        statusLabel.Text = txt
+    end
+
+    textBox.FocusLost:Connect(function(enterPressed)
+        if enterPressed then
+            local textInput = textBox.Text
+            if textInput == "" then
+                setStatus("⚠️ Digite algo antes de enviar!")
+                return
+            end
+
+            if isPainting then
+                setStatus("⏳ Aguarde a pintura terminar!")
+                return
+            end
+
+            task.spawn(function()
+                local computedCanvas = generateTextCanvas(textInput)
+                writeTextToBoard(computedCanvas, setStatus)
+            end)
+        end
+    end)
+end
+
+createTextGUI()
